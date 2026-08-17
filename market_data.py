@@ -98,9 +98,11 @@ def _rsi(closes: list[float], period: int = 14) -> float | None:
 
 def screen_ticker(ticker: str) -> MarketResult:
     try:
-        prices = _rows(_get("historical-price-eod/full", ticker))
+        # The light endpoint is faster and available on more FMP plans.  It
+        # contains the closing price and volume needed for RSI and liquidity.
+        prices = _rows(_get("historical-price-eod/light", ticker))
         prices = sorted(prices, key=lambda row: str(row.get("date", "")))[-100:]
-        closes = [_number(row, "adjClose", "close") for row in prices]
+        closes = [_number(row, "adjClose", "close", "price") for row in prices]
         closes = [value for value in closes if value is not None]
         volumes = [_number(row, "volume") for row in prices[-60:]]
         volumes = [value for value in volumes if value is not None]
@@ -133,6 +135,18 @@ def screen_ticker(ticker: str) -> MarketResult:
         if debt_equity >= DEBT_EQUITY_MAX:
             return MarketResult(ticker, False, **metrics, reason="LT debt/equity ≥0.10")
         return MarketResult(ticker, True, **metrics, reason="Passed all filters")
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        detail = ""
+        if exc.response is not None:
+            try:
+                payload = exc.response.json()
+                if isinstance(payload, dict):
+                    detail = str(payload.get("Error Message") or payload.get("error") or payload.get("message") or "")
+            except ValueError:
+                detail = ""
+        suffix = f": {detail[:90]}" if detail else ""
+        return MarketResult(ticker, False, reason=f"FMP HTTP {status}{suffix}")
     except Exception as exc:
         return MarketResult(ticker, False, reason=f"Data unavailable: {type(exc).__name__}")
 
@@ -146,4 +160,3 @@ def screen_tickers(tickers: list[str], workers: int = 5) -> dict[str, MarketResu
             result = future.result()
             results[result.ticker] = result
     return results
-
