@@ -33,4 +33,11 @@ if (dailyForm) {
       dailyForm.requestSubmit();
     });
   });
+  dailyForm.addEventListener('submit', () => {
+    const submit = dailyForm.querySelector('button[type="submit"]');
+    if (submit) {
+      submit.disabled = true;
+      submit.querySelector('span').textContent = 'Checking market data…';
+    }
+  });
 }
