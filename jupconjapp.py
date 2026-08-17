@@ -1,5 +1,6 @@
 from __future__ import annotations
 import csv, io, os
+from collections import Counter
 from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 from flask import Flask, Response, render_template, request
@@ -31,15 +32,22 @@ def index():
     companies = load_companies()
     selected_date, maximum_orb, market_open, ticker_query = scan_values()
     results = []
+    scan_summary = None
     if request.method == "POST":
         matches = [item for item in find_snapshot_matches(
             selected_companies(ticker_query), market_open.astimezone(timezone.utc), maximum_orb
         ) if item.phase == "Applying"]
+        candidate_count = len(matches)
         if market_data_configured():
             screens = screen_tickers([item.ticker for item in matches])
             matches = [item for item in matches if screens.get(item.ticker) and screens[item.ticker].passed]
+            reasons = Counter(result.reason for result in screens.values() if not result.passed)
+            scan_summary = {"candidates": candidate_count, "checked": len(screens),
+                            "passed": len(matches), "reasons": reasons.most_common(5)}
         else:
             screens = {}
+            scan_summary = {"candidates": candidate_count, "checked": 0, "passed": 0,
+                            "reasons": [("FMP_API_KEY is not configured", candidate_count)]}
         results = [{"ticker": x.ticker, "company": x.company, "natal_date": x.natal_date,
                     "jupiter": zodiac_position(x.natal_jupiter), "moon": zodiac_position(x.moon_longitude),
                     "orb": f"{x.orb:.4f}°", "phase": x.phase,
@@ -51,7 +59,7 @@ def index():
     return render_template("index.html", company_count=len(companies), results=results,
                            selected_date=selected_date.isoformat(), orb=str(request.values.get("orb", "3.0")),
                            ticker=ticker_query, market_open=market_open.strftime("%A %d %B %Y, %H:%M %Z"),
-                           market_data_ready=market_data_configured())
+                           market_data_ready=market_data_configured(), scan_summary=scan_summary)
 
 @app.post("/export")
 def export_daily():
