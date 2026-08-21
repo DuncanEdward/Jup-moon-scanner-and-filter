@@ -11,12 +11,18 @@ from market_data import configured as market_data_configured, screen_tickers
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "change-this-on-render")
 
+TIME_OPTIONS = [f"{hour:02d}:{minute:02d}" for hour in range(24) for minute in (0, 30)]
+
 def scan_values():
     selected_date = datetime.strptime(request.values.get("scan_date", date.today().isoformat()), "%Y-%m-%d").date()
-    maximum_orb = min(5.0, max(0.0, float(request.values.get("orb", "3.0"))))
-    market_open = datetime.combine(selected_date, time(9, 30), ZoneInfo("America/New_York"))
+    maximum_orb = min(5.0, max(0.0, float(request.values.get("orb", "4.5"))))
+    selected_time = request.values.get("scan_time", "09:30")
+    if selected_time not in TIME_OPTIONS:
+        selected_time = "09:30"
+    hour, minute = (int(part) for part in selected_time.split(":"))
+    market_open = datetime.combine(selected_date, time(hour, minute), ZoneInfo("America/New_York"))
     ticker_query = request.values.get("ticker", "").strip().upper()
-    return selected_date, maximum_orb, market_open, ticker_query
+    return selected_date, maximum_orb, market_open, ticker_query, selected_time
 
 def selected_companies(ticker_query):
     companies = load_companies()
@@ -24,14 +30,33 @@ def selected_companies(ticker_query):
     terms = {item.strip() for item in ticker_query.split(",") if item.strip()}
     return [row for row in companies if row["ticker"].upper() in terms]
 
+def market_value(value, style):
+    if value is None:
+        return "—"
+    return style.format(value)
+
+def result_row(item, market):
+    return {
+        "ticker": item.ticker, "company": item.company, "natal_date": item.natal_date,
+        "jupiter": zodiac_position(item.natal_jupiter), "moon": zodiac_position(item.moon_longitude),
+        "orb": f"{item.orb:.4f}°", "phase": item.phase,
+        "eps_growth": market_value(market.eps_growth, "{:.1%}") if market else "—",
+        "sales_growth": market_value(market.sales_growth, "{:.1%}") if market else "—",
+        "debt_equity": market_value(market.debt_equity, "{:.3f}") if market else "—",
+        "rsi": market_value(market.rsi, "{:.1f}") if market else "—",
+        "average_volume": market_value(market.average_volume, "{:,.0f}") if market else "—",
+        "reason": market.reason if market else "Market data unavailable",
+    }
+
 @app.get("/health")
 def health(): return {"status": "ok", "companies": len(load_companies())}
 
 @app.route("/", methods=["GET", "POST"])
 def index():
     companies = load_companies()
-    selected_date, maximum_orb, market_open, ticker_query = scan_values()
+    selected_date, maximum_orb, market_open, ticker_query, selected_time = scan_values()
     results = []
+    rejected_results = []
     scan_summary = None
     if request.method == "POST":
         matches = [item for item in find_snapshot_matches(
@@ -40,30 +65,29 @@ def index():
         candidate_count = len(matches)
         if market_data_configured():
             screens = screen_tickers([item.ticker for item in matches])
-            matches = [item for item in matches if screens.get(item.ticker) and screens[item.ticker].passed]
+            passed_matches = [item for item in matches if screens.get(item.ticker) and screens[item.ticker].passed]
+            rejected_matches = [item for item in matches if not screens.get(item.ticker) or not screens[item.ticker].passed]
             reasons = Counter(result.reason for result in screens.values() if not result.passed)
             scan_summary = {"candidates": candidate_count, "checked": len(screens),
-                            "passed": len(matches), "reasons": reasons.most_common(5)}
+                            "passed": len(passed_matches), "reasons": reasons.most_common(5)}
         else:
             screens = {}
+            passed_matches = []
+            rejected_matches = matches
             scan_summary = {"candidates": candidate_count, "checked": 0, "passed": 0,
                             "reasons": [("FMP_API_KEY is not configured", candidate_count)]}
-        results = [{"ticker": x.ticker, "company": x.company, "natal_date": x.natal_date,
-                    "jupiter": zodiac_position(x.natal_jupiter), "moon": zodiac_position(x.moon_longitude),
-                    "orb": f"{x.orb:.4f}°", "phase": x.phase,
-                    "eps_growth": f"{screens[x.ticker].eps_growth:.1%}" if x.ticker in screens else "—",
-                    "sales_growth": f"{screens[x.ticker].sales_growth:.1%}" if x.ticker in screens else "—",
-                    "debt_equity": f"{screens[x.ticker].debt_equity:.3f}" if x.ticker in screens else "—",
-                    "rsi": f"{screens[x.ticker].rsi:.1f}" if x.ticker in screens else "—",
-                    "average_volume": f"{screens[x.ticker].average_volume:,.0f}" if x.ticker in screens else "—"} for x in matches]
+        results = [result_row(item, screens.get(item.ticker)) for item in passed_matches]
+        rejected_results = [result_row(item, screens.get(item.ticker)) for item in rejected_matches]
     return render_template("index.html", company_count=len(companies), results=results,
-                           selected_date=selected_date.isoformat(), orb=str(request.values.get("orb", "3.0")),
+                           selected_date=selected_date.isoformat(), orb=str(request.values.get("orb", "4.5")),
+                           selected_time=selected_time, time_options=TIME_OPTIONS,
                            ticker=ticker_query, market_open=market_open.strftime("%A %d %B %Y, %H:%M %Z"),
-                           market_data_ready=market_data_configured(), scan_summary=scan_summary)
+                           market_data_ready=market_data_configured(), scan_summary=scan_summary,
+                           rejected_results=rejected_results)
 
 @app.post("/export")
 def export_daily():
-    selected_date, maximum_orb, market_open, ticker_query = scan_values()
+    selected_date, maximum_orb, market_open, ticker_query, selected_time = scan_values()
     matches = [item for item in find_snapshot_matches(
         selected_companies(ticker_query), market_open.astimezone(timezone.utc), maximum_orb
     ) if item.phase == "Applying"]
