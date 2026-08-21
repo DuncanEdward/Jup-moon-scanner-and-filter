@@ -37,7 +37,23 @@ if (dailyForm) {
     const submit = dailyForm.querySelector('button[type="submit"]');
     if (submit) {
       submit.disabled = true;
-      submit.querySelector('span').textContent = 'Checking market data…';
+      submit.querySelector('span').textContent = 'Calculating conjunctions…';
+    }
+  });
+}
+
+const copyButton = document.querySelector('#copy-tickers');
+if (copyButton) {
+  copyButton.addEventListener('click', async () => {
+    const tickers = copyButton.dataset.tickers || '';
+    const status = document.querySelector('#copy-status');
+    try {
+      await navigator.clipboard.writeText(tickers);
+      const count = tickers ? tickers.split(',').length : 0;
+      copyButton.textContent = `Copied ${count} tickers`;
+      if (status) status.textContent = 'Paste these tickers into Finviz or another screener.';
+    } catch (error) {
+      if (status) status.textContent = `Copy this list: ${tickers}`;
     }
   });
 }

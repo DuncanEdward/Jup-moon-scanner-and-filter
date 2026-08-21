@@ -1,1 +1,22 @@
-.mode-nav{display:flex;gap:8px;margin-bottom:34px}.mode-nav a{color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:11px 16px;border-radius:999px;font-size:13px}.mode-nav a:hover,.mode-nav a.active{color:#151109;background:var(--gold);border-color:var(--gold)}.compact-hero{padding-top:0}.compact-hero h1{font-size:clamp(48px,7vw,82px)}.daily-form{grid-template-columns:repeat(3,1fr)}.daily-form .ticker-field{grid-column:span 2}.daily-buttons{grid-column:span 1}.daily-buttons button{flex:1}.phase{display:inline-block;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}.phase.applying{color:#bff9df;background:rgba(55,179,126,.14)}.phase.separating{color:#f4d29b;background:rgba(214,173,98,.14)}.phase.exact{color:#d8e4ff;background:rgba(113,136,173,.22)}@media(max-width:850px){.daily-form{grid-template-columns:1fr 1fr}.daily-form .ticker-field{grid-column:span 2}}@media(max-width:540px){.mode-nav{flex-direction:column}.mode-nav a{text-align:center}}
+.mode-nav{display:flex;gap:8px;margin-bottom:34px}
+.mode-nav a{color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:11px 16px;border-radius:999px;font-size:13px}
+.mode-nav a:hover,.mode-nav a.active{color:#151109;background:var(--gold);border-color:var(--gold)}
+.compact-hero{padding-top:0}
+.compact-hero h1{font-size:clamp(48px,7vw,82px)}
+.daily-form{grid-template-columns:repeat(4,1fr)}
+.daily-form .ticker-field{grid-column:span 3}
+.daily-form .primary-button{grid-column:span 4}
+.daily-buttons{grid-column:span 1}
+.daily-buttons button{flex:1}
+.phase{display:inline-block;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+.phase.applying{color:#bff9df;background:rgba(55,179,126,.14)}
+.phase.separating{color:#f4d29b;background:rgba(214,173,98,.14)}
+.phase.exact{color:#d8e4ff;background:rgba(113,136,173,.22)}
+@media(max-width:850px){
+  .daily-form{grid-template-columns:1fr 1fr}
+  .daily-form .ticker-field,.daily-form .primary-button{grid-column:span 2}
+}
+@media(max-width:540px){
+  .mode-nav{flex-direction:column}
+  .mode-nav a{text-align:center}
+}
